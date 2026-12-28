@@ -39,3 +39,5 @@ dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);padding
 @media(max-width:520px){.wide{display:none}.notes thead{display:none}.notes tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.notes tr>*{display:block;width:auto!important;border:0!important;padding:3px 0!important}.scale li:not(.on) span{visibility:hidden}.types{width:100%}.types button{min-width:0;flex:1 1 auto}.seg button,.seg.sm button{padding:0 8px;font-size:14px}.maps{grid-template-columns:repeat(4,minmax(0,1fr))}.rows button{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 38px 48px;gap:9px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:380px){.seg.sm{flex-wrap:wrap}.seg.sm button{padding:0 8px}}
+.types button{position:relative;overflow:hidden}.types .busy::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p);background:var(--vio)}.types .busy[aria-pressed=true]::after{background:var(--on);opacity:.6}
+.loading .load{animation:late .01s .3s both}@keyframes late{from{opacity:0}to{opacity:1}}

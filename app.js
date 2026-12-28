@@ -12,31 +12,22 @@ let T = TYPES.chest, N = T.n, NAMES = T.names;            // active type, canvas
 
 // Model. Runs in a worker, or on the main thread if workers are unavailable.
 const Model = (() => {
-  let w, id = 0, direct = false;
-  const wait = new Map();
-  const base = new URL('./', location.href).href;
-  const call = (op, a) => direct ? (op === 'load' ? Engine.load(a.base, a.m, a.p) : op === 'free' ? Engine.free(a.key) : Engine.run(a.key, a.px, a.want)) : new Promise((ok, no) => { wait.set(++id, [ok, no]); w.postMessage({ id, op, a }); });
+  let w, id = 0, start = null;
+  const wait = new Map(), base = new URL('./', location.href).href;
   const script = s => new Promise((ok, no) => { const e = document.createElement('script'); e.src = s; e.onload = ok; e.onerror = () => no(Error('Could not load ' + s)); document.head.append(e); });
-  let tell = () => {};
+  const ask = (op, a) => new Promise((ok, no) => { wait.set(++id, [ok, no]); w.postMessage({ id, op, a }); });
+  const init = () => start ??= (async () => {
+    try {
+      w = new Worker('engine.js');
+      const dead = new Promise((_, no) => w.onerror = e => no(Error(e.message || 'worker')));
+      w.onmessage = e => { const d = e.data; if (d.progress != null) return progress(d.key, d.progress); const x = wait.get(d.id); wait.delete(d.id); d.error ? x[1](Error(d.error)) : x[0](d.res); };
+      await Promise.race([ask('init', { base }), dead]);
+    } catch { w && w.terminate(); w = null; wait.clear(); await script('lib/ort.wasm.min.js'); await script('engine.js'); }
+  })().catch(e => { start = null; throw e; });
   return {
-    async load(m, p) {
-      tell = p;
-      if (direct) return call('load', { base, m, p });
-      if (w) return call('load', { base, m });
-      try {
-        w = new Worker('engine.js');
-        const dead = new Promise((_, no) => w.onerror = e => no(Error(e.message || 'worker')));
-        w.onmessage = e => { const d = e.data; if (d.progress != null) return tell(d.progress); const x = wait.get(d.id); wait.delete(d.id); d.error ? x[1](Error(d.error)) : x[0](d.res); };
-        await Promise.race([call('load', { base, m }), dead]);
-      } catch (err) {
-        if (/fetch|Model file|Incomplete/i.test(err.message) && !/importScripts/.test(err.message)) throw err;
-        w && w.terminate(); direct = true; wait.clear();
-        await script('lib/ort.wasm.min.js'); await script('engine.js');
-        await call('load', { base, m, p });
-      }
-    },
-    run: (px, want) => call('run', { key: T.key, px, want }),
-    free: key => call('free', { key })
+    async load(m) { await init(); return w ? ask('load', { base, m }) : Engine.load(base, m, p => progress(m.key, p)); },
+    run: (px, want) => w ? ask('run', { key: T.key, px, want }) : Engine.run(T.key, px, want),
+    free: key => w ? ask('free', { key }) : Engine.free(key)
   };
 })();
 
@@ -298,31 +289,43 @@ async function sample(s) {
 }
 $('strip').onclick = e => { const b = e.target.closest('button'); if (b) sample(T.samples.find(s => s.id === b.dataset.k)).catch(e => say(e.message)); };
 const light = matchMedia('(pointer:coarse)').matches;   // keep one model in memory on phones
-let queue = Promise.resolve();
-const amount = p => { const m = T.bytes / 1e6; $('loads').textContent = `${Math.round(p * m)} of ${Math.round(m)} MB`; };
+const loads = {}, done = {};   // per type: loading promise, share downloaded
+function progress(key, p) {
+  done[key] = p; const b = $('types').querySelector(`[data-v=${key}]`);
+  b.classList.toggle('busy', p < 1); b.style.setProperty('--p', p * 100 + '%');
+  if (key === T.key) showProgress();
+}
+function showProgress() {
+  const p = done[T.key] || 0, mb = T.bytes / 1e6;
+  $('loadt').textContent = p < 1 ? 'Loading model' : 'Preparing model'; $('loadb').style.width = p * 100 + '%'; $('loads').textContent = `${Math.round(p * mb)} of ${Math.round(mb)} MB`;
+}
+// Starts a download once. It keeps running if the user switches to another type.
+function load(key) {
+  const { mean, std, size, files, bytes } = TYPES[key];
+  return loads[key] ??= Promise.all([
+    fetch(`model/${key}/head.bin`).then(r => { if (!r.ok) throw Error('Model file not found'); return r.arrayBuffer(); }).then(b => { heads[key] = new Float32Array(b); }),
+    Model.load({ key, mean, std, size, files, bytes })
+  ]).then(() => { if (light && key !== T.key) release(key); }, e => { delete loads[key]; done[key] = 0; $('types').querySelector(`[data-v=${key}]`).classList.remove('busy'); throw e; });
+}
+function release(key) { delete loads[key]; Model.free(key).catch(() => {}); }
 $('again').onclick = () => setType(T.key);
-function setType(key) {
-  if (T.key === key && head) return; const old = T.key;
+async function setType(key) {
+  if (T.key === key && head) return;
   T = TYPES[key]; N = T.n; NAMES = T.names; sel = T.samples[0].f; order = [...NAMES.keys()]; all = false; ready = false; head = null; marks = T.marks; depth = 0; version++; picked++; R0 = R1 = cur = null; undo = []; box = null; stroke = from = null; edited();
   cv.width = cv.height = N; cv.setAttribute('aria-label', T.alt); press('types', key); document.querySelector('.app').classList.toggle('few', NAMES.length < 6); $('marks').setAttribute('aria-pressed', marks); $('marks').textContent = T.box ? 'Show box' : 'Show outline'; $('erase').textContent = T.erase; $('erase').disabled = true; $('nl').textContent = T.lab; $('key').textContent = T.cut; $('invert').hidden = !!T.colour;
   $('nn').textContent = NAMES[sel]; $('nv').textContent = '–'; $('nd').textContent = ''; $('nt').textContent = ''; $('rows').innerHTML = ''; $('ex').hidden = true; $('more').hidden = true; $('maps').innerHTML = ''; $('ln').textContent = ''; $('lt').textContent = ''; $('depth').value = 0; $('depth').max = T.layers.length - 1;
   document.querySelectorAll('[data-for]').forEach(e => e.hidden = e.dataset.for !== key);
   $('strip').innerHTML = T.samples.map(s => `<button type="button" data-k="${s.id}" aria-pressed="false"><img src="samples/${key}/${s.id}-t.jpg" alt=""><span>${s.title}<small>${s.note}</small></span></button>`).join(''); $('strip').scrollLeft = 0;
-  hint(); $('try').hidden = true; $('main').classList.add('loading'); $('loadn').textContent = T.title; $('again').hidden = true; $('loadt').textContent = 'Loading model'; $('loadb').style.width = 0; amount(0);
+  hint(); $('try').hidden = true; $('main').classList.add('loading'); $('loadn').textContent = T.title; $('again').hidden = true; showProgress();
   try { history.replaceState(null, '', '#' + key); } catch {}
-  const first = sample(T.samples[0]), type = T; first.catch(() => {});
-  return queue = queue.then(async () => {
-    if (type !== T) return;
-    try {
-      if (light && old !== key && heads[old]) await Model.free(old).catch(() => {});
-      if (!heads[key]) heads[key] = fetch(`model/${key}/head.bin`).then(r => { if (!r.ok) throw Error('Model file not found'); return r.arrayBuffer(); }).then(b => new Float32Array(b)); heads[key].catch(() => {});
-      const { mean, std, size, files, bytes } = type;
-      await Model.load({ key, mean, std, size, files, bytes }, p => { if (type !== T) return; $('loadb').style.width = p * 100 + '%'; amount(p); if (p >= 1) $('loadt').textContent = 'Preparing model'; });
-      const h = await heads[key]; if (type !== T) return;
-      await first; if (type !== T) return;
-      head = h; ready = true; if (cur) await open(orig, meta); if (type !== T) return; $('main').classList.remove('loading'); if (matchMedia('(pointer:fine)').matches && !brush && mode !== 'layers') setBrush('erase'); hint();
-    } catch (e) { delete heads[key]; if (type !== T) return; $('loadt').textContent = 'Model failed to load'; $('loads').textContent = location.protocol === 'file:' ? 'Open this page through a web server.' : 'Check your connection and try again.'; $('again').hidden = false; }
-  });
+  const type = T, first = sample(T.samples[0]); first.catch(() => {});
+  if (light) for (const k in loads) if (k !== key && done[k] === 1) loads[k].then(() => { if (k !== T.key && loads[k]) release(k); }, () => {});
+  try {
+    await load(key); if (type !== T) return;
+    await first; if (type !== T) return;
+    head = heads[key]; ready = true; if (cur) await open(orig, meta); if (type !== T) return;
+    $('main').classList.remove('loading'); if (matchMedia('(pointer:fine)').matches && !brush && mode !== 'layers') setBrush('erase'); hint();
+  } catch (e) { if (type !== T) return; $('loadt').textContent = 'Model failed to load'; $('loads').textContent = location.protocol === 'file:' ? 'Open this page through a web server.' : 'Check your connection and try again.'; $('again').hidden = false; }
 }
 
 // Save
