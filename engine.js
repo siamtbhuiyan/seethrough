@@ -1,7 +1,8 @@
 // Model inference with ONNX Runtime Web. Runs as a Web Worker or on the main thread.
 (() => {
   const inWorker = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
-  const sessions = {};
+  const sessions = {}, STORE = 'seethrough-1';   // change STORE when a model file changes
+  const openStore = async () => { try { return await caches.open(STORE); } catch { return null; } };
   function setup(base) {
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     ort.env.wasm.wasmPaths = base + 'lib/';
@@ -11,20 +12,19 @@
   async function load(base, m, progress) {
     if (sessions[m.key]) return;
     setup(base);
-    const buf = new Uint8Array(m.bytes);
+    const buf = new Uint8Array(m.bytes), store = await openStore();
     let got = 0;
+    const add = b => { if (got + b.length > m.bytes) throw Error('Unexpected model size'); buf.set(b, got); got += b.length; progress(got / m.bytes); };
     for (const f of m.files) {
-      const r = await fetch(base + 'model/' + m.key + '/' + f);
+      const url = base + 'model/' + m.key + '/' + f, start = got, saved = await store?.match(url).catch(() => null);
+      if (saved) { add(new Uint8Array(await saved.arrayBuffer())); continue; }
+      const r = await fetch(url);
       if (!r.ok) throw Error('Model file could not be loaded (' + r.status + ')');
       const rd = r.body.getReader();
-      for (;;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        if (got + value.length > m.bytes) throw Error('Unexpected model size');
-        buf.set(value, got); got += value.length; progress(got / m.bytes);
-      }
+      for (;;) { const { done, value } = await rd.read(); if (done) break; add(value); }
+      if (store) await store.put(url, new Response(buf.slice(start, got))).catch(() => {});
     }
-    if (got !== m.bytes) throw Error('Incomplete model download');
+    if (got !== m.bytes) { if (store) await caches.delete(STORE).catch(() => {}); throw Error('Incomplete model download'); }
     sessions[m.key] = { m, s: await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }) };
   }
   async function free(key) { const x = sessions[key]; delete sessions[key]; if (x) await x.s.release(); }

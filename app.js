@@ -29,6 +29,7 @@ const Model = (() => {
         w.onmessage = e => { const d = e.data; if (d.progress != null) return tell(d.progress); const x = wait.get(d.id); wait.delete(d.id); d.error ? x[1](Error(d.error)) : x[0](d.res); };
         await Promise.race([call('load', { base, m }), dead]);
       } catch (err) {
+        if (/fetch|Model file|Incomplete/i.test(err.message) && !/importScripts/.test(err.message)) throw err;
         w && w.terminate(); direct = true; wait.clear();
         await script('lib/ort.wasm.min.js'); await script('engine.js');
         await call('load', { base, m, p });
@@ -298,6 +299,8 @@ async function sample(s) {
 $('strip').onclick = e => { const b = e.target.closest('button'); if (b) sample(T.samples.find(s => s.id === b.dataset.k)).catch(e => say(e.message)); };
 const light = matchMedia('(pointer:coarse)').matches;   // keep one model in memory on phones
 let queue = Promise.resolve();
+const amount = p => { const m = T.bytes / 1e6; $('loads').textContent = `${Math.round(p * m)} of ${Math.round(m)} MB`; };
+$('again').onclick = () => setType(T.key);
 function setType(key) {
   if (T.key === key && head) return; const old = T.key;
   T = TYPES[key]; N = T.n; NAMES = T.names; sel = T.samples[0].f; order = [...NAMES.keys()]; all = false; ready = false; head = null; marks = T.marks; depth = 0; version++; picked++; R0 = R1 = cur = null; undo = []; box = null; stroke = from = null; edited();
@@ -305,21 +308,20 @@ function setType(key) {
   $('nn').textContent = NAMES[sel]; $('nv').textContent = '–'; $('nd').textContent = ''; $('nt').textContent = ''; $('rows').innerHTML = ''; $('ex').hidden = true; $('more').hidden = true; $('maps').innerHTML = ''; $('ln').textContent = ''; $('lt').textContent = ''; $('depth').value = 0; $('depth').max = T.layers.length - 1;
   document.querySelectorAll('[data-for]').forEach(e => e.hidden = e.dataset.for !== key);
   $('strip').innerHTML = T.samples.map(s => `<button type="button" data-k="${s.id}" aria-pressed="false"><img src="samples/${key}/${s.id}-t.jpg" alt=""><span>${s.title}<small>${s.note}</small></span></button>`).join(''); $('strip').scrollLeft = 0;
-  hint(); $('try').hidden = true; $('load').hidden = false; $('loadt').textContent = 'Loading model'; $('loadb').style.width = 0; $('loads').textContent = `${Math.round(T.bytes / 1e6)} MB, cached after the first visit`;
+  hint(); $('try').hidden = true; $('main').classList.add('loading'); $('loadn').textContent = T.title; $('again').hidden = true; $('loadt').textContent = 'Loading model'; $('loadb').style.width = 0; amount(0);
   try { history.replaceState(null, '', '#' + key); } catch {}
-  const first = sample(T.samples[0]).catch(e => say(e.message)), type = T;
+  const first = sample(T.samples[0]), type = T; first.catch(() => {});
   return queue = queue.then(async () => {
     if (type !== T) return;
     try {
       if (light && old !== key && heads[old]) await Model.free(old).catch(() => {});
-      if (!heads[key]) heads[key] = fetch(`model/${key}/head.bin`).then(r => { if (!r.ok) throw Error('Model file not found'); return r.arrayBuffer(); }).then(b => new Float32Array(b));
+      if (!heads[key]) heads[key] = fetch(`model/${key}/head.bin`).then(r => { if (!r.ok) throw Error('Model file not found'); return r.arrayBuffer(); }).then(b => new Float32Array(b)); heads[key].catch(() => {});
       const { mean, std, size, files, bytes } = type;
-      await Model.load({ key, mean, std, size, files, bytes }, p => { if (type !== T) return; $('loadb').style.width = p * 100 + '%'; if (p >= 1) $('loadt').textContent = 'Preparing model'; });
+      await Model.load({ key, mean, std, size, files, bytes }, p => { if (type !== T) return; $('loadb').style.width = p * 100 + '%'; amount(p); if (p >= 1) $('loadt').textContent = 'Preparing model'; });
       const h = await heads[key]; if (type !== T) return;
       await first; if (type !== T) return;
-      head = h; ready = true; $('load').hidden = true; if (matchMedia('(pointer:fine)').matches && !brush && mode !== 'layers') setBrush('erase'); hint();
-      if (cur) await open(orig, meta);
-    } catch (e) { delete heads[key]; if (type !== T) return; $('loadt').textContent = 'Model failed to load'; $('loads').textContent = e.message + '. Reload the page. If running locally, use a web server.'; }
+      head = h; ready = true; if (cur) await open(orig, meta); if (type !== T) return; $('main').classList.remove('loading'); if (matchMedia('(pointer:fine)').matches && !brush && mode !== 'layers') setBrush('erase'); hint();
+    } catch (e) { delete heads[key]; if (type !== T) return; $('loadt').textContent = 'Model failed to load'; $('loads').textContent = location.protocol === 'file:' ? 'Open this page through a web server.' : 'Check your connection and try again.'; $('again').hidden = false; }
   });
 }
 

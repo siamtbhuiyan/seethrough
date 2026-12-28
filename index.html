@@ -11,13 +11,19 @@
 </head>
 <body>
 <header><div class="in top"><div><h1>SeeThrough</h1><p>Edit a medical image and see how the model's scores change.</p></div><div class="seg types" id="types" role="group" aria-label="Image type"></div><button class="theme" id="theme" type="button" aria-label="Switch colour mode"></button></div></header>
-<main class="in">
+<main class="in loading" id="main">
+<section class="load" id="load" role="status">
+  <h2 id="loadn"></h2>
+  <p id="loadt">Loading model</p>
+  <div class="bar"><i id="loadb"></i></div>
+  <p class="mb" id="loads"></p>
+  <button type="button" class="more" id="again" hidden>Try again</button>
+</section>
 <section class="picker" aria-label="Sample images"><div class="strip" id="strip"></div></section>
 <div class="app">
   <section class="view" aria-label="Image">
     <div class="seg" id="modes" role="group" aria-label="View"><button type="button" data-v="image" aria-pressed="true">Image</button><button type="button" data-v="heat" aria-pressed="false">Heat map</button><button type="button" data-v="layers" aria-pressed="false">Inside<span class="wide">&nbsp;the network</span></button></div>
     <div class="stage" id="stage"><canvas id="cv" width="1024" height="1024" role="img" ></canvas><div class="ring" id="ring" hidden></div>
-      <div class="load" id="load"><b id="loadt">Loading model</b><div class="bar"><i id="loadb"></i></div><span id="loads"></span></div>
       <button class="cmp" id="cmp" type="button" hidden>Hold to see original</button></div>
     <p class="cap" id="cap" aria-live="polite"></p>
     <div class="ex" id="ex" hidden></div>
