@@ -12,12 +12,6 @@ You can erase, blur or cover parts of an image, compare the class activation map
 
 For research and teaching. Not for diagnosis.
 
-## Running locally
-
-    python3 -m http.server
-
-Then open http://localhost:8000. The models do not load if `index.html` is opened directly as a file.
-
 ## Files
 
 | Path | Contents |
