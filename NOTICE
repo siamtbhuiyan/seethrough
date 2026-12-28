@@ -1,0 +1,18 @@
+SeeThrough
+Copyright 2026 Siam Tahsin Bhuiyan
+
+The Apache License 2.0 applies to index.html, app.css, app.js, types.js and
+engine.js. Other files keep their own licences:
+
+model/chest     TorchXRayVision densenet121-res224-all, CC BY 4.0
+model/skin      umairinayat/medical-models, MIT
+model/eye       ClementP/FundusDRGrading, MIT
+samples/chest   NIH ChestX-ray dataset, provided by the NIH Clinical Center
+samples/skin    HAM10000, (c) ViDIR Group, Department of Dermatology,
+                Medical University of Vienna, CC BY-NC 4.0
+                ISIC 2018 Novice Segmentation masks, CC BY-NC
+samples/eye     IDRiD, CC BY 4.0
+lib/            ONNX Runtime Web, MIT
+lib/font        Plus Jakarta Sans, SIL Open Font License 1.1
+
+The files in samples/skin are for non-commercial use only.

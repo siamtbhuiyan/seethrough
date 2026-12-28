@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeeThrough</title>
+<meta name="description" content="Edit a medical image and see how a classifier's scores and heat map change. Runs in the browser.">
+<link rel="preload" href="lib/font/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%235b4a96%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%228%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%222.6%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<script>{const r=document.documentElement;let m;try{m=localStorage.getItem('mode')}catch{}r.dataset.mode=m||r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}</script>
+</head>
+<body>
+<header><div class="in top"><div><h1>SeeThrough</h1><p>Edit a medical image and see how the model's scores change.</p></div><div class="seg types" id="types" role="group" aria-label="Image type"></div><button class="theme" id="theme" type="button" aria-label="Switch colour mode"></button></div></header>
+<main class="in">
+<section class="picker" aria-label="Sample images"><div class="strip" id="strip"></div></section>
+<div class="app">
+  <section class="view" aria-label="Image">
+    <div class="seg" id="modes" role="group" aria-label="View"><button type="button" data-v="image" aria-pressed="true">Image</button><button type="button" data-v="heat" aria-pressed="false">Heat map</button><button type="button" data-v="layers" aria-pressed="false">Inside<span class="wide">&nbsp;the network</span></button></div>
+    <div class="stage" id="stage"><canvas id="cv" width="1024" height="1024" role="img" ></canvas><div class="ring" id="ring" hidden></div>
+      <div class="load" id="load"><b id="loadt">Loading model</b><div class="bar"><i id="loadb"></i></div><span id="loads"></span></div>
+      <button class="cmp" id="cmp" type="button" hidden>Hold to see original</button></div>
+    <p class="cap" id="cap" aria-live="polite"></p>
+    <div class="ex" id="ex" hidden></div>
+  </section>
+  <section class="side" aria-label="Model scores">
+    <div class="now"><p class="lab" id="nl"></p><h2 id="nn">&nbsp;</h2><p class="big"><span id="nv">&ndash;</span><small id="nd"></small></p><p id="nt"></p></div>
+    <div class="rows" id="rows"></div>
+    <button type="button" class="more" id="more">Show all 18 findings</button>
+    <p class="key" id="key"></p>
+    <div class="tools" id="tools">
+      <p class="try" id="try" hidden></p>
+      <div class="acts"><button type="button" id="erase" disabled>Erase the outlined area</button><button type="button" id="marks" class="tog" aria-pressed="true">Show outline</button></div>
+      <div class="seg sm" id="brush" role="group" aria-label="Brush"><button type="button" data-v="erase" aria-pressed="false">Erase</button><button type="button" data-v="blur" aria-pressed="false">Blur</button><button type="button" data-v="cover" aria-pressed="false">Cover</button><button type="button" data-v="restore" aria-pressed="false">Restore</button><button type="button" data-v="box" aria-pressed="false">Draw box</button></div>
+      <p class="hint" id="hint"></p>
+      <label class="size" id="sizel" hidden>Brush size <input type="range" id="size" min="12" max="110" value="42"></label>
+      <div class="acts"><button type="button" id="undo" disabled>Undo</button><button type="button" id="reset" disabled>Reset</button><button type="button" id="invert">Invert</button><button type="button" id="save">Save image</button></div>
+    </div>
+    <div class="layer" id="layer" hidden>
+      <label for="depth"><b id="ln"></b></label><input type="range" id="depth" min="0" max="4" step="1" value="0"><div class="ends"><span>First</span><span>Last</span></div>
+      <p id="lt"></p><div class="maps" id="maps"></div>
+    </div>
+  </section>
+</div>
+<section class="notes">
+  <div><h2>Limits</h2>
+    <ul>
+      <li>For research and teaching. Not for diagnosis.</li>
+      <li>Example images only. This is not an evaluation of the models.</li>
+      <li>Edited images can fall outside what the model was trained on, which can also change the score.</li>
+      <li data-for="chest">Input size is 224 &times; 224, so small nodules may be lost.</li>
+      <li data-for="chest">The model was trained partly on NIH data, so some samples may be in its training set.</li>
+      <li data-for="skin" hidden>Input size is 224 &times; 224, centre crop.</li>
+      <li data-for="skin" hidden>The model was trained on HAM10000, so some samples may be in its training set. Most images show light skin.</li>
+      <li data-for="skin" hidden>Weights are stored in 8 bits. Compared with the original on 102 images, scores differ by 0.003 on average and 0.05 at most.</li>
+      <li data-for="skin" hidden>Outlines come from a U-Net and were reviewed by hand.</li>
+      <li data-for="eye" hidden>Input size is 512 &times; 512. Some samples may be in the model's training set.</li>
+      <li data-for="eye" hidden>Heat outside the eye is hidden, because the model also responds to the black corners.</li>
+      <li data-for="eye" hidden>Outlines include microaneurysms, haemorrhages and exudates, with a small margin.</li>
+    </ul></div>
+  <div><h2>Sources</h2>
+    <p>SeeThrough is possible because these authors shared their models and images openly.</p>
+    <table><thead><tr><th scope="col"></th><th scope="col">Model</th><th scope="col">Images and labels</th></tr></thead><tbody>
+      <tr><th scope="row">Chest</th><td><a href="https://github.com/mlmed/torchxrayvision" target="_blank" rel="noopener">TorchXRayVision</a> DenseNet121, Cohen et al., 2022. CC BY 4.0</td><td><a href="https://nihcc.app.box.com/v/ChestXray-NIHCC" target="_blank" rel="noopener">NIH ChestX-ray</a>, NIH Clinical Center, Wang et al., 2017</td></tr>
+      <tr><th scope="row">Skin</th><td>ConvNeXt-Small, <a href="https://huggingface.co/umairinayat/medical-models" target="_blank" rel="noopener">umairinayat/medical-models</a>. MIT</td><td>HAM10000, &copy; ViDIR Group, Medical University of Vienna, Tschandl et al., 2018, cropped. Outlines: <a href="https://doi.org/10.34970/387951" target="_blank" rel="noopener">ISIC 2018 Novice masks</a>. Both <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC</a>, non-commercial use only</td></tr>
+      <tr><th scope="row">Eye</th><td>EfficientNet-B0, <a href="https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0" target="_blank" rel="noopener">ClementP/FundusDRGrading</a>. MIT</td><td><a href="https://doi.org/10.3390/data3030025" target="_blank" rel="noopener">IDRiD</a>, Porwal et al., 2018, resized. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></td></tr>
+    </tbody></table>
+    <p>Built with <a href="https://onnxruntime.ai" target="_blank" rel="noopener">ONNX Runtime Web</a> by <a href="https://siamtbhuiyan.github.io" target="_blank" rel="noopener">Siam Tahsin Bhuiyan</a>.</p></div>
+</section>
+</main>
+<dialog id="out"><h2>Your image</h2><img id="outi" alt="Original and edited image with scores"><p>If the download does not start, right-click or long-press the image to save it.</p><div class="acts"><a class="btn pri" id="outd" download="seethrough.png">Download</a><button type="button" id="outc">Close</button></div></dialog>
+<script src="types.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
